@@ -1,0 +1,241 @@
+import { Coins, Infinity as InfinityIcon, LogOut, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ContractTtlSnapshot, ForeverEndowment, NetworkId, WatchedContract } from '../types';
+
+interface EndowmentPanelProps {
+  network: NetworkId;
+  contracts: WatchedContract[];
+  snapshots: Record<string, ContractTtlSnapshot>;
+  endowments: ForeverEndowment[];
+  walletAddress: string;
+  selectedContractId: string;
+  onSelectContractId: (id: string) => void;
+  onCreateEndowment: (payload: {
+    network: NetworkId;
+    watchedId: string;
+    sponsor: string;
+    principalXlm: number;
+    apyPercent: number;
+    autoBumpThresholdDays: number;
+    bountyPerBumpXlm: number;
+  }) => Promise<void>;
+  onHarvest: (id: string) => Promise<void>;
+  onWithdraw: (id: string) => Promise<void>;
+}
+
+export function EndowmentPanel({
+  network,
+  contracts,
+  snapshots,
+  endowments,
+  walletAddress,
+  selectedContractId,
+  onSelectContractId,
+  onCreateEndowment,
+  onHarvest,
+  onWithdraw,
+}: EndowmentPanelProps) {
+  const [principalXlm, setPrincipalXlm] = useState(250);
+  const [apyPercent, setApyPercent] = useState(5.0);
+  const [autoBumpThresholdDays, setAutoBumpThresholdDays] = useState(7);
+  const [bountyPerBumpXlm, setBountyPerBumpXlm] = useState(0.25);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedContractId && contracts.length > 0) {
+      onSelectContractId(contracts[0].id);
+    }
+  }, [contracts, selectedContractId, onSelectContractId]);
+
+  const selectedSnap = snapshots[selectedContractId];
+  const estAnnualRent = Number.parseFloat(selectedSnap?.estAnnualRentXlm || '0.5');
+  const annualYield = (principalXlm * apyPercent) / 100;
+  const selfSustaining = annualYield >= estAnnualRent;
+  const runwayPreview = selfSustaining
+    ? 'INFINITE ∞'
+    : `${(principalXlm / Math.max(0.001, estAnnualRent - annualYield)).toFixed(1)} yrs`;
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (!walletAddress.trim()) {
+      setError('Enter a G... Sponsor address in the top bar.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await onCreateEndowment({
+        network,
+        watchedId: selectedContractId,
+        sponsor: walletAddress.trim(),
+        principalXlm,
+        apyPercent,
+        autoBumpThresholdDays,
+        bountyPerBumpXlm,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to attach endowment');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <section className="rounded-xl border border-slate-800/90 bg-[#111827]/90 overflow-hidden flex flex-col">
+      <div className="px-4 py-3 border-b border-slate-800">
+        <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+          <InfinityIcon className="w-4 h-4 text-violet-400" />
+          Non-Custodial Forever Endowments
+        </h2>
+        <p className="text-xs text-slate-400">
+          Attach yield-bearing principal to pay Soroban TTL rent forever. Withdraw principal anytime.
+        </p>
+      </div>
+
+      <form onSubmit={handleSubmit} className="p-4 space-y-3 border-b border-slate-800/80 text-xs">
+        <div>
+          <label className="block text-slate-400 mb-1">Target Soroban Contract</label>
+          <select
+            value={selectedContractId}
+            onChange={(e) => onSelectContractId(e.target.value)}
+            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white"
+          >
+            {contracts.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label} ({c.contractId.slice(0, 6)}...{c.contractId.slice(-4)})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-slate-400 mb-1">Principal (XLM)</label>
+            <input
+              type="number"
+              min={1}
+              step="1"
+              value={principalXlm}
+              onChange={(e) => setPrincipalXlm(Number(e.target.value))}
+              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono text-white"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">Yield APY (%)</label>
+            <input
+              type="number"
+              min={0}
+              step="0.5"
+              value={apyPercent}
+              onChange={(e) => setApyPercent(Number(e.target.value))}
+              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono text-white"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-slate-400 mb-1">Auto-Bump Threshold (Days)</label>
+            <input
+              type="number"
+              min={1}
+              max={30}
+              value={autoBumpThresholdDays}
+              onChange={(e) => setAutoBumpThresholdDays(Number(e.target.value))}
+              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono text-white"
+            />
+          </div>
+          <div>
+            <label className="block text-slate-400 mb-1">Keeper Bounty (XLM)</label>
+            <input
+              type="number"
+              min={0.01}
+              step="0.05"
+              value={bountyPerBumpXlm}
+              onChange={(e) => setBountyPerBumpXlm(Number(e.target.value))}
+              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono text-white"
+            />
+          </div>
+        </div>
+
+        <div className="p-2.5 rounded-lg bg-slate-900/90 border border-slate-800 flex items-center justify-between">
+          <div>
+            <div className="text-[10px] uppercase text-slate-400">Projected Runway</div>
+            <div className="text-[11px] text-slate-300 font-mono">
+              Yield: {annualYield.toFixed(2)} XLM/yr vs Rent: {estAnnualRent.toFixed(2)} XLM/yr
+            </div>
+          </div>
+          <span
+            className={`px-2.5 py-1 rounded font-mono font-bold ${
+              selfSustaining
+                ? 'bg-violet-500/20 text-violet-300 border border-violet-500/40'
+                : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+            }`}
+          >
+            {runwayPreview}
+          </span>
+        </div>
+
+        {error && (
+          <div className="p-2 rounded bg-rose-500/15 border border-rose-500/30 text-rose-300">
+            {error}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={submitting || !selectedContractId}
+          className="w-full py-2 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white font-semibold flex items-center justify-center gap-1.5 transition"
+        >
+          <Sparkles className="w-3.5 h-3.5" />
+          {submitting ? 'Attaching Endowment...' : 'Attach Forever Endowment'}
+        </button>
+      </form>
+
+      <div className="p-4 space-y-2.5 max-h-80 overflow-y-auto text-xs">
+        {endowments.length === 0 ? (
+          <p className="text-slate-500 text-center py-4">No Forever Endowments attached yet.</p>
+        ) : (
+          endowments.map((end) => (
+            <div
+              key={end.id}
+              className={`p-3 rounded-lg border space-y-2 ${
+                end.active
+                  ? 'bg-slate-900/90 border-violet-500/35'
+                  : 'bg-slate-900/40 border-slate-800 opacity-60'
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-white">{end.contractLabel}</span>
+                <span className="px-2 py-0.5 rounded font-mono text-[10px] bg-violet-500/20 text-violet-300 border border-violet-500/30">
+                  {end.runwayLabel}
+                </span>
+              </div>
+              <div className="font-mono text-[11px] text-slate-400">
+                Principal: {end.principalXlm} XLM · Accrued Yield: {end.accruedYieldXlm} XLM ·
+                Bumps: {end.totalBumps}
+              </div>
+              {end.active && (
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    onClick={() => void onHarvest(end.id)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 text-[11px]"
+                  >
+                    <Coins className="w-3 h-3" /> Harvest &amp; Bump TTL
+                  </button>
+                  <button
+                    onClick={() => void onWithdraw(end.id)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]"
+                  >
+                    <LogOut className="w-3 h-3" /> Withdraw
+                  </button>
+                </div>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+    </section>
+  );
+}
