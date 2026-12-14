@@ -5,7 +5,14 @@ export type ContractStatus =
   | 'HEALTHY'
   | 'EXPIRING_SOON'
   | 'CRITICAL'
-  | 'ARCHIVED';
+  | 'ARCHIVED'
+  | 'ERROR'
+  | 'NOT_FOUND';
+
+export interface StorageKeyRef {
+  keyXdr: string;
+  label?: string;
+}
 
 export interface WatchedContract {
   id: string;
@@ -14,6 +21,18 @@ export interface WatchedContract {
   label: string;
   category: 'SAC' | 'DeFi' | 'Token' | 'Custom';
   addedAt: string;
+  storageKeys?: StorageKeyRef[];
+  lastKnownWasmHash?: string | null;
+}
+
+export interface PersistentEntrySnapshot {
+  keyXdr: string;
+  label?: string;
+  liveUntilLedger: number | null;
+  ledgersRemaining: number | null;
+  daysRemaining: number | null;
+  bytes: number;
+  status: ContractStatus;
 }
 
 export interface ContractTtlSnapshot {
@@ -38,6 +57,8 @@ export interface ContractTtlSnapshot {
   estMonthlyRentXlm: string;
   status: ContractStatus;
   fetchError?: string;
+  persistentEntries?: PersistentEntrySnapshot[];
+  rentSource?: 'network_config' | 'heuristic';
 }
 
 export interface ForeverEndowment {
@@ -60,6 +81,54 @@ export interface ForeverEndowment {
   lastBumpAt?: string;
   active: boolean;
   createdAt: string;
+  onChain?: boolean;
+  txHash?: string;
+  contractAddress?: string;
+}
+
+export interface XdrBuildResult {
+  xdrBase64: string;
+  operation: string;
+  footprintKeysCount: number;
+  simulated: boolean;
+  resourceFeeStroops?: string;
+  totalFeeStroops?: string;
+  simulationError?: string;
+}
+
+export interface TxSubmitResult {
+  status: 'SUCCESS' | 'FAILED' | 'TIMEOUT' | 'ERROR';
+  hash: string;
+  ledger?: number;
+  errorResultXdr?: string;
+  message?: string;
+}
+
+export interface WebhookConfig {
+  id: string;
+  url: string;
+  events: Array<'WARN' | 'CRITICAL' | 'ARCHIVED' | 'RESURRECTED'>;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface RadarHealthResponse {
+  ok: boolean;
+  service: string;
+  scanIntervalMs: number;
+  authEnabled: boolean;
+  endowmentContracts: Record<NetworkId, string | null>;
+  keeper: Record<
+    NetworkId,
+    {
+      enabled: boolean;
+      publicKey: string | null;
+      endowmentContractId: string | null;
+      totalSubmitted: number;
+      lastTxHash: string | null;
+      lastError: string | null;
+    }
+  >;
 }
 
 export interface RadarAlert {

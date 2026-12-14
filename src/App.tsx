@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   addWatchedContract,
   createEndowment,
+  fetchHealth,
   fetchState,
   harvestEndowment,
   removeWatchedContract,
@@ -13,11 +14,13 @@ import { ContractInspector } from './components/ContractInspector';
 import { EndowmentPanel } from './components/EndowmentPanel';
 import { HeaderBar } from './components/HeaderBar';
 import { RadarTable } from './components/RadarTable';
-import { NetworkId, RadarStateResponse, WatchedContract } from './types';
+import { NetworkId, RadarHealthResponse, RadarStateResponse, WatchedContract } from './types';
+import { connectFreighter } from './wallet';
 
 export default function App() {
   const [network, setNetwork] = useState<NetworkId>('testnet');
   const [data, setData] = useState<RadarStateResponse | null>(null);
+  const [health, setHealth] = useState<RadarHealthResponse | null>(null);
   const [sseConnected, setSseConnected] = useState(false);
   const [walletAddress, setWalletAddress] = useState(
     'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5'
@@ -27,8 +30,9 @@ export default function App() {
 
   const refresh = useCallback(async (net: NetworkId) => {
     try {
-      const next = await fetchState(net);
+      const [next, nextHealth] = await Promise.all([fetchState(net), fetchHealth().catch(() => null)]);
       setData(next);
+      if (nextHealth) setHealth(nextHealth);
     } catch (err) {
       console.error('Failed to fetch radar state:', err);
     }
@@ -54,20 +58,12 @@ export default function App() {
   }, [network, refresh]);
 
   async function handleConnectFreighter() {
-    const freighter = (window as unknown as { freighterApi?: { getPublicKey: () => Promise<string> } })
-      .freighterApi;
-    if (freighter) {
-      try {
-        const key = await freighter.getPublicKey();
-        if (key) {
-          setWalletAddress(key);
-          return;
-        }
-      } catch {
-        // Fallback below
-      }
+    const res = await connectFreighter();
+    if ('address' in res) {
+      setWalletAddress(res.address);
+      return;
     }
-    alert('Freighter browser extension not detected. You can paste any Stellar G... address directly.');
+    alert(res.error);
   }
 
   const contracts = data?.contracts ?? [];

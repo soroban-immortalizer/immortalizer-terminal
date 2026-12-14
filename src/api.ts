@@ -1,4 +1,11 @@
-import { NetworkId, RadarStateResponse } from './types';
+import {
+  NetworkId,
+  RadarHealthResponse,
+  RadarStateResponse,
+  TxSubmitResult,
+  WebhookConfig,
+  XdrBuildResult,
+} from './types';
 
 async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -14,6 +21,10 @@ async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
 
 export function fetchState(network: NetworkId): Promise<RadarStateResponse> {
   return requestJson(`/api/state?network=${network}`);
+}
+
+export function fetchHealth(): Promise<RadarHealthResponse> {
+  return requestJson('/api/health');
 }
 
 export function addWatchedContract(body: {
@@ -35,11 +46,73 @@ export function removeWatchedContract(id: string) {
 export function buildMaintenanceXdr(
   id: string,
   body: { action: 'extend' | 'restore'; sourceAccount?: string; extendToLedgers?: number }
-): Promise<{ xdrBase64: string; operation: string; footprintKeysCount: number }> {
+): Promise<XdrBuildResult> {
   return requestJson(`/api/contracts/${encodeURIComponent(id)}/xdr`, {
     method: 'POST',
     body: JSON.stringify(body),
   });
+}
+
+export function submitSignedTx(
+  network: NetworkId,
+  signedXdr: string
+): Promise<TxSubmitResult> {
+  return requestJson('/api/tx/submit', {
+    method: 'POST',
+    body: JSON.stringify({ network, signedXdr }),
+  });
+}
+
+export function buildEndowmentXdr(body: {
+  network: NetworkId;
+  action: 'create' | 'harvest' | 'withdraw' | 'claim_bounty';
+  sourceAccount: string;
+  targetContractId: string;
+  tokenAddress?: string;
+  principalStroops?: string;
+  minTtlLedgers?: number;
+  extendToLedgers?: number;
+  bountyStroops?: string;
+  cooldownLedgers?: number;
+  allowPrincipalFallback?: boolean;
+  amountStroops?: string;
+}): Promise<XdrBuildResult> {
+  return requestJson('/api/endowments/xdr', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function addStorageKey(id: string, body: { keyXdr: string; label?: string }) {
+  return requestJson(`/api/contracts/${encodeURIComponent(id)}/storage-keys`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function removeStorageKey(id: string, keyXdr: string) {
+  return requestJson(`/api/contracts/${encodeURIComponent(id)}/storage-keys`, {
+    method: 'DELETE',
+    body: JSON.stringify({ keyXdr }),
+  });
+}
+
+export function fetchWebhooks(): Promise<{ webhooks: WebhookConfig[] }> {
+  return requestJson('/api/webhooks');
+}
+
+export function createWebhook(body: {
+  url: string;
+  events: WebhookConfig['events'];
+}): Promise<{ webhook: WebhookConfig }> {
+  return requestJson('/api/webhooks', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteWebhook(id: string) {
+  return requestJson(`/api/webhooks/${id}`, { method: 'DELETE' });
 }
 
 export function createEndowment(body: {
