@@ -1,12 +1,15 @@
-import { AlertTriangle, Flame, FlaskConical } from 'lucide-react';
-import { useState } from 'react';
-import { RadarAlert, WatchedContract } from '../types';
+import { AlertTriangle, BellRing, ChevronDown, ChevronUp, Flame, FlaskConical, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { createWebhook, deleteWebhook, fetchWebhooks } from '../api';
+import { RadarAlert, WatchedContract, WebhookConfig } from '../types';
 
 interface AlertsAndDrillPanelProps {
   contracts: WatchedContract[];
   alerts: RadarAlert[];
   onSimulate: (watchedId: string, mode: 'critical' | 'archived') => Promise<void>;
 }
+
+const ALL_SEVERITIES: WebhookConfig['events'] = ['WARN', 'CRITICAL', 'ARCHIVED', 'RESURRECTED'];
 
 export function AlertsAndDrillPanel({
   contracts,
@@ -16,6 +19,29 @@ export function AlertsAndDrillPanel({
   const [targetId, setTargetId] = useState(contracts[0]?.id || '');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+
+  const [showWebhooks, setShowWebhooks] = useState(false);
+  const [webhooks, setWebhooks] = useState<WebhookConfig[]>([]);
+  const [webhookUrl, setWebhookUrl] = useState('');
+  const [selectedEvents, setSelectedEvents] = useState<WebhookConfig['events']>([
+    'CRITICAL',
+    'ARCHIVED',
+  ]);
+  const [webhookErr, setWebhookErr] = useState<string | null>(null);
+
+  // Reset drill target when switching networks or removing the selected contract
+  useEffect(() => {
+    if (!contracts.some((c) => c.id === targetId)) {
+      setTargetId(contracts[0]?.id || '');
+    }
+  }, [contracts, targetId]);
+
+  useEffect(() => {
+    if (!showWebhooks) return;
+    void fetchWebhooks()
+      .then((res) => setWebhooks(res.webhooks))
+      .catch(() => {});
+  }, [showWebhooks]);
 
   async function runDrill(mode: 'critical' | 'archived') {
     const id = targetId || contracts[0]?.id;
@@ -33,6 +59,36 @@ export function AlertsAndDrillPanel({
       setMsg(err instanceof Error ? err.message : 'Simulation failed');
     } finally {
       setBusy(false);
+    }
+  }
+
+  function toggleEvent(ev: WebhookConfig['events'][number]) {
+    setSelectedEvents((prev) =>
+      prev.includes(ev) ? prev.filter((item) => item !== ev) : [...prev, ev]
+    );
+  }
+
+  async function handleAddWebhook(e: React.FormEvent) {
+    e.preventDefault();
+    setWebhookErr(null);
+    try {
+      const res = await createWebhook({
+        url: webhookUrl.trim(),
+        events: selectedEvents.length > 0 ? selectedEvents : ['CRITICAL', 'ARCHIVED'],
+      });
+      setWebhooks((prev) => [res.webhook, ...prev]);
+      setWebhookUrl('');
+    } catch (err) {
+      setWebhookErr(err instanceof Error ? err.message : 'Failed to create webhook');
+    }
+  }
+
+  async function handleDeleteWebhook(id: string) {
+    try {
+      await deleteWebhook(id);
+      setWebhooks((prev) => prev.filter((w) => w.id !== id));
+    } catch {
+      // ignore
     }
   }
 
@@ -77,6 +133,92 @@ export function AlertsAndDrillPanel({
             </div>
           )}
         </div>
+      </div>
+
+      {/* Collapsible Alert Webhooks */}
+      <div className="border-b border-slate-800/80">
+        <button
+          type="button"
+          onClick={() => setShowWebhooks((v) => !v)}
+          className="w-full px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-200 hover:bg-slate-900/50 transition"
+        >
+          <span className="flex items-center gap-1.5">
+            <BellRing className="w-3.5 h-3.5 text-violet-400" />
+            Alert Webhooks ({webhooks.length})
+          </span>
+          {showWebhooks ? (
+            <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+          )}
+        </button>
+
+        {showWebhooks && (
+          <div className="px-4 pb-3 space-y-2.5 text-xs">
+            <form onSubmit={handleAddWebhook} className="space-y-2">
+              <div className="flex gap-2">
+                <input
+                  type="url"
+                  value={webhookUrl}
+                  onChange={(e) => setWebhookUrl(e.target.value)}
+                  placeholder="https://hooks.slack.com/services/..."
+                  required
+                  className="flex-1 px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-white placeholder:text-slate-500"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded bg-violet-600 hover:bg-violet-500 text-white font-medium"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Add
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {ALL_SEVERITIES.map((ev) => (
+                  <button
+                    key={ev}
+                    type="button"
+                    onClick={() => toggleEvent(ev)}
+                    className={`px-2 py-0.5 rounded font-mono text-[10px] border transition ${
+                      selectedEvents.includes(ev)
+                        ? 'bg-violet-500/20 text-violet-300 border-violet-500/40'
+                        : 'bg-slate-900 text-slate-500 border-slate-800'
+                    }`}
+                  >
+                    {ev}
+                  </button>
+                ))}
+              </div>
+              {webhookErr && (
+                <div className="text-[11px] text-rose-300">{webhookErr}</div>
+              )}
+            </form>
+
+            {webhooks.length > 0 && (
+              <div className="space-y-1.5 max-h-32 overflow-y-auto">
+                {webhooks.map((wh) => (
+                  <div
+                    key={wh.id}
+                    className="flex items-center justify-between gap-2 p-2 rounded bg-slate-900/80 border border-slate-800"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-mono text-[11px] text-slate-200 truncate">{wh.url}</div>
+                      <div className="font-mono text-[10px] text-slate-400">
+                        {wh.events.join(', ')}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => void handleDeleteWebhook(wh.id)}
+                      className="p-1 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-300"
+                      title="Delete webhook"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="px-4 py-2.5 border-b border-slate-800/80 flex items-center justify-between">
