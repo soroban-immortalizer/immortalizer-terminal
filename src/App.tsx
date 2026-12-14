@@ -174,10 +174,15 @@ export default function App() {
       </main>
 
       <ContractInspector
-        contract={inspectedContract}
+        contract={
+          inspectedContract
+            ? contracts.find((c) => c.id === inspectedContract.id) ?? inspectedContract
+            : null
+        }
         snapshot={inspectedContract ? snapshots[inspectedContract.id] : undefined}
         walletAddress={walletAddress}
         onClose={() => setInspectedContract(null)}
+        onRefresh={() => void refresh(network)}
       />
     </div>
   );
