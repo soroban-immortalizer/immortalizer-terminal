@@ -50,7 +50,7 @@ The terminal connects to `immortalizer-radar` over REST (`/api/*`, proxied via [
   - Click **Sign & Submit with Freighter** to sign in Freighter, submit via `/api/tx/submit`, and view the confirmed ledger and **Stellar Expert** transaction link.
 
 ### 4. Non-Custodial Forever Endowments ([`src/components/EndowmentPanel.tsx`](./src/components/EndowmentPanel.tsx))
-- **Mode Indicator:** Automatically detects whether `ENDOWMENT_CONTRACT_ID_<NETWORK>` is configured on the backend (**On-Chain: `C...`**) or running in **Local Simulation Mode**.
+- **Mode Indicator:** Automatically detects whether `ENDOWMENT_CONTRACT_ID_<NETWORK>` is configured on the backend (**On-Chain: `C...`**) or running in **Local Simulation Mode** (a live Testnet instance is deployed at `CBGOIMG7CSLOZS2GGQDUKSHUJH7U6JG3KT4SSGNDTYAOTLHIE4VB5YG7`).
 - **Runway Calculator:** Computes `INFINITE ∞` (when projected annual yield $\ge$ estimated annual rent) vs finite runway in years.
 - **On-Chain & Simulated Lifecycle:** Attaches endowments (`create_endowment`), harvests yield (`harvest_yield`), and withdraws principal (`withdraw_principal`)—signing real Soroban transactions via Freighter when an endowment contract is configured, and tagging each card `ON-CHAIN` or `SIMULATED`.
 
