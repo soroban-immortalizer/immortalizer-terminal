@@ -7,6 +7,7 @@ interface HeaderBarProps {
   latestLedger: number;
   protocolVersion: number;
   sseConnected: boolean;
+  keeperEnabled?: boolean;
   walletAddress: string;
   onWalletChange: (addr: string) => void;
   onConnectFreighter: () => void;
@@ -18,6 +19,7 @@ export function HeaderBar({
   latestLedger,
   protocolVersion,
   sseConnected,
+  keeperEnabled = false,
   walletAddress,
   onWalletChange,
   onConnectFreighter,
@@ -59,6 +61,16 @@ export function HeaderBar({
             <span className="font-mono text-violet-300">
               Ledger #{latestLedger > 0 ? latestLedger.toLocaleString() : '—'}
               {protocolVersion > 0 ? ` (P${protocolVersion})` : ''}
+            </span>
+            <span className="text-slate-600">|</span>
+            <span
+              className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                keeperEnabled
+                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                  : 'bg-slate-800 text-slate-400 border border-slate-700'
+              }`}
+            >
+              {keeperEnabled ? 'KEEPER ON' : 'MANUAL'}
             </span>
           </div>
 

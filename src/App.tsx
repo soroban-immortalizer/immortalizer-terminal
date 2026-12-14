@@ -86,6 +86,7 @@ export default function App() {
         latestLedger={data?.latestLedger ?? 0}
         protocolVersion={data?.protocolVersion ?? 0}
         sseConnected={sseConnected}
+        keeperEnabled={Boolean(health?.keeper?.[network]?.enabled)}
         walletAddress={walletAddress}
         onWalletChange={setWalletAddress}
         onConnectFreighter={() => void handleConnectFreighter()}
@@ -147,6 +148,7 @@ export default function App() {
             endowments={endowments}
             walletAddress={walletAddress}
             selectedContractId={selectedEndowmentId}
+            endowmentContractId={health?.endowmentContracts?.[network] ?? null}
             onSelectContractId={setSelectedEndowmentId}
             onCreateEndowment={async (payload) => {
               await createEndowment(payload);
@@ -160,6 +162,7 @@ export default function App() {
               await withdrawEndowment(id);
               await refresh(network);
             }}
+            onRefresh={() => void refresh(network)}
           />
 
           <AlertsAndDrillPanel

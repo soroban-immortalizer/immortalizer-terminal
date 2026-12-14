@@ -24,6 +24,10 @@ function statusPill(status: ContractStatus) {
       return 'bg-rose-500/20 text-rose-300 border-rose-500/40';
     case 'ARCHIVED':
       return 'bg-rose-950 text-rose-200 border-rose-500/60';
+    case 'ERROR':
+      return 'bg-orange-500/20 text-orange-300 border-orange-500/40';
+    case 'NOT_FOUND':
+      return 'bg-slate-800 text-slate-300 border-slate-600';
   }
 }
 
@@ -128,6 +132,9 @@ export function RadarTable({
                     <div className="font-semibold text-white">{c.label}</div>
                     <div className="text-[11px] font-mono text-slate-400">
                       {c.contractId.slice(0, 8)}...{c.contractId.slice(-6)}
+                      {snap?.persistentEntries && snap.persistentEntries.length > 0
+                        ? ` · ${snap.persistentEntries.length} key(s)`
+                        : ''}
                     </div>
                   </td>
 
@@ -172,13 +179,21 @@ export function RadarTable({
 
                   <td className="py-3 px-3">
                     {snap ? (
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded border font-mono text-[10px] font-semibold ${statusPill(
-                          snap.status
-                        )}`}
-                      >
-                        {snap.status}
-                      </span>
+                      <div className="space-y-0.5">
+                        <span
+                          title={snap.fetchError}
+                          className={`inline-flex items-center px-2 py-0.5 rounded border font-mono text-[10px] font-semibold ${statusPill(
+                            snap.status
+                          )}`}
+                        >
+                          {snap.status}
+                        </span>
+                        {snap.status === 'ERROR' && snap.fetchError && (
+                          <div className="text-[10px] text-orange-300/90 max-w-[140px] truncate">
+                            {snap.fetchError}
+                          </div>
+                        )}
+                      </div>
                     ) : (
                       '—'
                     )}

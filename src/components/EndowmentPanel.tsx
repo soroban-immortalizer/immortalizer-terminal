@@ -1,6 +1,13 @@
 import { Coins, Infinity as InfinityIcon, LogOut, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { buildEndowmentXdr, submitSignedTx } from '../api';
 import { ContractTtlSnapshot, ForeverEndowment, NetworkId, WatchedContract } from '../types';
+import { signWithFreighter } from '../wallet';
+
+const NATIVE_XLM_SAC: Record<NetworkId, string> = {
+  mainnet: 'CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA',
+  testnet: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC',
+};
 
 interface EndowmentPanelProps {
   network: NetworkId;
@@ -9,6 +16,7 @@ interface EndowmentPanelProps {
   endowments: ForeverEndowment[];
   walletAddress: string;
   selectedContractId: string;
+  endowmentContractId: string | null;
   onSelectContractId: (id: string) => void;
   onCreateEndowment: (payload: {
     network: NetworkId;
@@ -18,9 +26,11 @@ interface EndowmentPanelProps {
     apyPercent: number;
     autoBumpThresholdDays: number;
     bountyPerBumpXlm: number;
+    txHash?: string;
   }) => Promise<void>;
   onHarvest: (id: string) => Promise<void>;
   onWithdraw: (id: string) => Promise<void>;
+  onRefresh: () => void;
 }
 
 export function EndowmentPanel({
@@ -30,10 +40,12 @@ export function EndowmentPanel({
   endowments,
   walletAddress,
   selectedContractId,
+  endowmentContractId,
   onSelectContractId,
   onCreateEndowment,
   onHarvest,
   onWithdraw,
+  onRefresh,
 }: EndowmentPanelProps) {
   const [principalXlm, setPrincipalXlm] = useState(250);
   const [apyPercent, setApyPercent] = useState(5.0);
@@ -65,6 +77,35 @@ export function EndowmentPanel({
     }
     setSubmitting(true);
     try {
+      let txHash: string | undefined;
+      if (endowmentContractId) {
+        const target = contracts.find((c) => c.id === selectedContractId);
+        if (!target) throw new Error('Target contract not found');
+        const built = await buildEndowmentXdr({
+          network,
+          action: 'create',
+          sourceAccount: walletAddress.trim(),
+          targetContractId: target.contractId,
+          tokenAddress: NATIVE_XLM_SAC[network],
+          principalStroops: String(Math.round(principalXlm * 10_000_000)),
+          minTtlLedgers: autoBumpThresholdDays * 16615,
+          extendToLedgers: 535680,
+          bountyStroops: String(Math.round(bountyPerBumpXlm * 10_000_000)),
+          cooldownLedgers: 16615,
+          allowPrincipalFallback: false,
+        });
+        if (!built.simulated) {
+          throw new Error(built.simulationError || 'Endowment simulation failed');
+        }
+        const signed = await signWithFreighter(built.xdrBase64, network);
+        if ('error' in signed) throw new Error(signed.error);
+        const submitted = await submitSignedTx(network, signed.signedTxXdr);
+        if (submitted.status !== 'SUCCESS') {
+          throw new Error(submitted.message || `Transaction ${submitted.status}`);
+        }
+        txHash = submitted.hash;
+      }
+
       await onCreateEndowment({
         network,
         watchedId: selectedContractId,
@@ -73,6 +114,7 @@ export function EndowmentPanel({
         apyPercent,
         autoBumpThresholdDays,
         bountyPerBumpXlm,
+        txHash,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to attach endowment');
@@ -81,13 +123,76 @@ export function EndowmentPanel({
     }
   }
 
+  async function handleOnChainHarvest(end: ForeverEndowment) {
+    setError(null);
+    if (!end.onChain || !endowmentContractId) {
+      await onHarvest(end.id);
+      return;
+    }
+    try {
+      const built = await buildEndowmentXdr({
+        network,
+        action: 'harvest',
+        sourceAccount: walletAddress.trim(),
+        targetContractId: end.contractId,
+        amountStroops: String(Math.round(Math.max(0.1, end.bountyPerBumpXlm) * 10_000_000)),
+      });
+      if (!built.simulated) throw new Error(built.simulationError || 'Simulation failed');
+      const signed = await signWithFreighter(built.xdrBase64, network);
+      if ('error' in signed) throw new Error(signed.error);
+      const submitted = await submitSignedTx(network, signed.signedTxXdr);
+      if (submitted.status !== 'SUCCESS') throw new Error(submitted.message || submitted.status);
+      onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Harvest failed');
+    }
+  }
+
+  async function handleOnChainWithdraw(end: ForeverEndowment) {
+    setError(null);
+    if (!end.onChain || !endowmentContractId) {
+      await onWithdraw(end.id);
+      return;
+    }
+    try {
+      const built = await buildEndowmentXdr({
+        network,
+        action: 'withdraw',
+        sourceAccount: walletAddress.trim(),
+        targetContractId: end.contractId,
+        amountStroops: String(Math.round(end.principalXlm * 10_000_000)),
+      });
+      if (!built.simulated) throw new Error(built.simulationError || 'Simulation failed');
+      const signed = await signWithFreighter(built.xdrBase64, network);
+      if ('error' in signed) throw new Error(signed.error);
+      const submitted = await submitSignedTx(network, signed.signedTxXdr);
+      if (submitted.status !== 'SUCCESS') throw new Error(submitted.message || submitted.status);
+      onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Withdraw failed');
+    }
+  }
+
   return (
     <section className="rounded-xl border border-slate-800/90 bg-[#111827]/90 overflow-hidden flex flex-col">
-      <div className="px-4 py-3 border-b border-slate-800">
-        <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-          <InfinityIcon className="w-4 h-4 text-violet-400" />
-          Non-Custodial Forever Endowments
-        </h2>
+      <div className="px-4 py-3 border-b border-slate-800 space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+            <InfinityIcon className="w-4 h-4 text-violet-400" />
+            Non-Custodial Forever Endowments
+          </h2>
+          <span
+            className={`px-2 py-0.5 rounded font-mono text-[10px] border ${
+              endowmentContractId
+                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+            }`}
+          >
+            {endowmentContractId
+              ? `On-Chain: ${endowmentContractId.slice(0, 6)}...${endowmentContractId.slice(-4)}`
+              : 'Local Simulation Mode'}
+          </span>
+        </div>
         <p className="text-xs text-slate-400">
           Attach yield-bearing principal to pay Soroban TTL rent forever. Withdraw principal anytime.
         </p>
@@ -206,8 +311,19 @@ export function EndowmentPanel({
                   : 'bg-slate-900/40 border-slate-800 opacity-60'
               }`}
             >
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-white">{end.contractLabel}</span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-semibold text-white">{end.contractLabel}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded font-mono text-[9px] border ${
+                      end.onChain
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                        : 'bg-slate-800 text-slate-400 border-slate-700'
+                    }`}
+                  >
+                    {end.onChain ? 'ON-CHAIN' : 'SIMULATED'}
+                  </span>
+                </div>
                 <span className="px-2 py-0.5 rounded font-mono text-[10px] bg-violet-500/20 text-violet-300 border border-violet-500/30">
                   {end.runwayLabel}
                 </span>
@@ -219,13 +335,13 @@ export function EndowmentPanel({
               {end.active && (
                 <div className="flex items-center gap-2 pt-1">
                   <button
-                    onClick={() => void onHarvest(end.id)}
+                    onClick={() => void handleOnChainHarvest(end)}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 text-[11px]"
                   >
                     <Coins className="w-3 h-3" /> Harvest &amp; Bump TTL
                   </button>
                   <button
-                    onClick={() => void onWithdraw(end.id)}
+                    onClick={() => void handleOnChainWithdraw(end)}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]"
                   >
                     <LogOut className="w-3 h-3" /> Withdraw
