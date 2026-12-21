@@ -7,10 +7,41 @@ import {
   XdrBuildResult,
 } from './types';
 
+const API_KEY_STORAGE = 'immortalizer_api_key';
+
+export function getStoredApiKey(): string {
+  try {
+    return sessionStorage.getItem(API_KEY_STORAGE) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setStoredApiKey(key: string): void {
+  try {
+    const trimmed = key.trim();
+    if (trimmed) {
+      sessionStorage.setItem(API_KEY_STORAGE, trimmed);
+    } else {
+      sessionStorage.removeItem(API_KEY_STORAGE);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
+  const apiKey = getStoredApiKey();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(apiKey ? { 'X-API-Key': apiKey } : {}),
+  };
   const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json' },
     ...options,
+    headers: {
+      ...headers,
+      ...(options?.headers as Record<string, string> | undefined),
+    },
   });
   const data = await res.json();
   if (!res.ok) {
@@ -65,7 +96,14 @@ export function submitSignedTx(
 
 export function buildEndowmentXdr(body: {
   network: NetworkId;
-  action: 'create' | 'harvest' | 'withdraw' | 'claim_bounty';
+  action:
+    | 'create'
+    | 'top_up'
+    | 'harvest'
+    | 'harvest_from_vault'
+    | 'withdraw'
+    | 'claim_bounty'
+    | 'update_config';
   sourceAccount: string;
   targetContractId: string;
   tokenAddress?: string;
@@ -104,11 +142,18 @@ export function fetchWebhooks(): Promise<{ webhooks: WebhookConfig[] }> {
 export function createWebhook(body: {
   url: string;
   events: WebhookConfig['events'];
+  secret?: string;
 }): Promise<{ webhook: WebhookConfig }> {
   return requestJson('/api/webhooks', {
     method: 'POST',
     body: JSON.stringify(body),
   });
+}
+
+export function testWebhook(
+  id: string
+): Promise<{ ok: boolean; status: number | null; error?: string; webhook: WebhookConfig }> {
+  return requestJson(`/api/webhooks/${id}/test`, { method: 'POST' });
 }
 
 export function deleteWebhook(id: string) {
@@ -123,10 +168,18 @@ export function createEndowment(body: {
   apyPercent: number;
   autoBumpThresholdDays: number;
   bountyPerBumpXlm: number;
+  txHash?: string;
 }) {
   return requestJson('/api/endowments', {
     method: 'POST',
     body: JSON.stringify(body),
+  });
+}
+
+export function topUpEndowment(id: string, amountXlm: number) {
+  return requestJson(`/api/endowments/${id}/top-up`, {
+    method: 'POST',
+    body: JSON.stringify({ amountXlm }),
   });
 }
 
