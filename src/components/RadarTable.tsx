@@ -1,5 +1,5 @@
-import { Eye, Infinity as InfinityIcon, Plus, Radar, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowUpDown, Eye, Infinity as InfinityIcon, Plus, Radar, Search, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { ContractStatus, ContractTtlSnapshot, NetworkId, WatchedContract } from '../types';
 
 interface RadarTableProps {
@@ -44,6 +44,62 @@ export function RadarTable({
   const [label, setLabel] = useState('');
   const [adding, setAdding] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'AT_RISK' | 'IMMORTAL' | 'HEALTHY'>('ALL');
+  const [sortBy, setSortBy] = useState<'ttl_asc' | 'ttl_desc' | 'rent_desc' | 'label_asc'>('ttl_asc');
+
+  const counts = useMemo(() => {
+    let atRisk = 0;
+    let immortal = 0;
+    let healthy = 0;
+    for (const c of contracts) {
+      const s = snapshots[c.id]?.status;
+      if (s === 'CRITICAL' || s === 'EXPIRING_SOON' || s === 'ARCHIVED') atRisk += 1;
+      else if (s === 'IMMORTAL') immortal += 1;
+      else if (s === 'HEALTHY') healthy += 1;
+    }
+    return { all: contracts.length, atRisk, immortal, healthy };
+  }, [contracts, snapshots]);
+
+  const filteredContracts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = contracts.filter((c) => {
+      const snap = snapshots[c.id];
+      const status = snap?.status;
+      if (statusFilter === 'AT_RISK') {
+        if (status !== 'CRITICAL' && status !== 'EXPIRING_SOON' && status !== 'ARCHIVED') {
+          return false;
+        }
+      } else if (statusFilter === 'IMMORTAL' && status !== 'IMMORTAL') {
+        return false;
+      } else if (statusFilter === 'HEALTHY' && status !== 'HEALTHY') {
+        return false;
+      }
+
+      if (!q) return true;
+      return (
+        c.label.toLowerCase().includes(q) ||
+        c.contractId.toLowerCase().includes(q) ||
+        c.category.toLowerCase().includes(q)
+      );
+    });
+
+    return [...list].sort((a, b) => {
+      const sa = snapshots[a.id];
+      const sb = snapshots[b.id];
+      if (sortBy === 'label_asc') {
+        return a.label.localeCompare(b.label);
+      }
+      if (sortBy === 'rent_desc') {
+        const ra = Number.parseFloat(sa?.estAnnualRentXlm || '0');
+        const rb = Number.parseFloat(sb?.estAnnualRentXlm || '0');
+        return rb - ra;
+      }
+      const ta = sa?.instanceLedgersRemaining ?? Number.MAX_SAFE_INTEGER;
+      const tb = sb?.instanceLedgersRemaining ?? Number.MAX_SAFE_INTEGER;
+      return sortBy === 'ttl_asc' ? ta - tb : tb - ta;
+    });
+  }, [contracts, snapshots, searchQuery, statusFilter, sortBy]);
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
@@ -107,6 +163,60 @@ export function RadarTable({
         </div>
       )}
 
+      <div className="px-4 py-2.5 border-b border-slate-800/80 bg-slate-900/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              ['ALL', `All (${counts.all})`],
+              ['AT_RISK', `At Risk (${counts.atRisk})`],
+              ['IMMORTAL', `Immortal (${counts.immortal})`],
+              ['HEALTHY', `Healthy (${counts.healthy})`],
+            ] as const
+          ).map(([key, text]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setStatusFilter(key)}
+              className={`px-2.5 py-1 rounded-md font-mono text-[11px] border transition ${
+                statusFilter === key
+                  ? 'bg-violet-500/20 text-violet-200 border-violet-500/40'
+                  : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+              }`}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter label or C..."
+              className="pl-7 pr-2.5 py-1 rounded-md bg-slate-900 border border-slate-800 text-xs text-white placeholder:text-slate-500 w-44 focus:outline-none focus:border-violet-500"
+            />
+          </div>
+          <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-400">
+            <ArrowUpDown className="w-3.5 h-3.5 text-slate-500" />
+            <select
+              value={sortBy}
+              onChange={(e) =>
+                setSortBy(e.target.value as 'ttl_asc' | 'ttl_desc' | 'rent_desc' | 'label_asc')
+              }
+              className="px-2 py-1 rounded-md bg-slate-900 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-violet-500"
+            >
+              <option value="ttl_asc">TTL (Soonest)</option>
+              <option value="ttl_desc">TTL (Longest)</option>
+              <option value="rent_desc">Rent (Highest)</option>
+              <option value="label_asc">Label (A-Z)</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
@@ -121,7 +231,14 @@ export function RadarTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/60 text-xs">
-            {contracts.map((c) => {
+            {filteredContracts.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="py-8 text-center text-slate-500">
+                  No contracts match the current filter.
+                </td>
+              </tr>
+            ) : (
+              filteredContracts.map((c) => {
               const snap = snapshots[c.id];
               const days = snap?.instanceDaysRemaining ?? 0;
               const pct = Math.min(100, Math.max(0, (days / 32) * 100));
@@ -228,7 +345,8 @@ export function RadarTable({
                   </td>
                 </tr>
               );
-            })}
+            })
+            )}
           </tbody>
         </table>
       </div>
