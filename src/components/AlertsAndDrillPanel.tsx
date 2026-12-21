@@ -1,6 +1,6 @@
-import { AlertTriangle, BellRing, ChevronDown, ChevronUp, Flame, FlaskConical, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, BellRing, ChevronDown, ChevronUp, Flame, FlaskConical, Plus, Send, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { createWebhook, deleteWebhook, fetchWebhooks } from '../api';
+import { createWebhook, deleteWebhook, fetchWebhooks, testWebhook } from '../api';
 import { RadarAlert, WatchedContract, WebhookConfig } from '../types';
 
 interface AlertsAndDrillPanelProps {
@@ -23,6 +23,9 @@ export function AlertsAndDrillPanel({
   const [showWebhooks, setShowWebhooks] = useState(false);
   const [webhooks, setWebhooks] = useState<WebhookConfig[]>([]);
   const [webhookUrl, setWebhookUrl] = useState('');
+  const [webhookSecret, setWebhookSecret] = useState('');
+  const [testingWebhookId, setTestingWebhookId] = useState<string | null>(null);
+  const [webhookTestMsg, setWebhookTestMsg] = useState<string | null>(null);
   const [selectedEvents, setSelectedEvents] = useState<WebhookConfig['events']>([
     'CRITICAL',
     'ARCHIVED',
@@ -71,15 +74,37 @@ export function AlertsAndDrillPanel({
   async function handleAddWebhook(e: React.FormEvent) {
     e.preventDefault();
     setWebhookErr(null);
+    setWebhookTestMsg(null);
     try {
       const res = await createWebhook({
         url: webhookUrl.trim(),
         events: selectedEvents.length > 0 ? selectedEvents : ['CRITICAL', 'ARCHIVED'],
+        secret: webhookSecret.trim() || undefined,
       });
       setWebhooks((prev) => [res.webhook, ...prev]);
       setWebhookUrl('');
+      setWebhookSecret('');
     } catch (err) {
       setWebhookErr(err instanceof Error ? err.message : 'Failed to create webhook');
+    }
+  }
+
+  async function handleTestWebhook(id: string) {
+    setTestingWebhookId(id);
+    setWebhookTestMsg(null);
+    setWebhookErr(null);
+    try {
+      const res = await testWebhook(id);
+      setWebhooks((prev) => prev.map((w) => (w.id === id ? res.webhook : w)));
+      setWebhookTestMsg(
+        res.ok
+          ? `Test delivery succeeded (HTTP ${res.status})`
+          : `Test delivery failed (${res.error || 'Unknown error'})`
+      );
+    } catch (err) {
+      setWebhookErr(err instanceof Error ? err.message : 'Failed to test webhook');
+    } finally {
+      setTestingWebhookId(null);
     }
   }
 
@@ -172,6 +197,13 @@ export function AlertsAndDrillPanel({
                   <Plus className="w-3.5 h-3.5" /> Add
                 </button>
               </div>
+              <input
+                type="password"
+                value={webhookSecret}
+                onChange={(e) => setWebhookSecret(e.target.value)}
+                placeholder="Optional HMAC signing secret"
+                className="w-full px-2.5 py-1.5 rounded bg-slate-900 border border-slate-700 text-white placeholder:text-slate-500"
+              />
               <div className="flex flex-wrap gap-1.5">
                 {ALL_SEVERITIES.map((ev) => (
                   <button
@@ -191,6 +223,9 @@ export function AlertsAndDrillPanel({
               {webhookErr && (
                 <div className="text-[11px] text-rose-300">{webhookErr}</div>
               )}
+              {webhookTestMsg && (
+                <div className="text-[11px] text-slate-300">{webhookTestMsg}</div>
+              )}
             </form>
 
             {webhooks.length > 0 && (
@@ -201,18 +236,50 @@ export function AlertsAndDrillPanel({
                     className="flex items-center justify-between gap-2 p-2 rounded bg-slate-900/80 border border-slate-800"
                   >
                     <div className="min-w-0">
-                      <div className="font-mono text-[11px] text-slate-200 truncate">{wh.url}</div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-[11px] text-slate-200 truncate">
+                          {wh.url}
+                        </span>
+                        {wh.hasSecret && (
+                          <span className="px-1 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono text-[9px]">
+                            SIGNED
+                          </span>
+                        )}
+                        {wh.lastDeliveryAt && (
+                          <span
+                            className={`px-1 py-0.5 rounded font-mono text-[9px] border ${
+                              wh.lastStatus && wh.lastStatus >= 200 && wh.lastStatus < 300
+                                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                : 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                            }`}
+                          >
+                            {wh.lastStatus ? `HTTP ${wh.lastStatus}` : 'ERR'}
+                          </span>
+                        )}
+                      </div>
                       <div className="font-mono text-[10px] text-slate-400">
                         {wh.events.join(', ')}
                       </div>
                     </div>
-                    <button
-                      onClick={() => void handleDeleteWebhook(wh.id)}
-                      className="p-1 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-300"
-                      title="Delete webhook"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void handleTestWebhook(wh.id)}
+                        disabled={testingWebhookId === wh.id}
+                        className="inline-flex items-center gap-1 px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 text-[10px]"
+                        title="Send test webhook"
+                      >
+                        <Send className="w-3 h-3" />
+                        {testingWebhookId === wh.id ? '...' : 'Test'}
+                      </button>
+                      <button
+                        onClick={() => void handleDeleteWebhook(wh.id)}
+                        className="p-1 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-300"
+                        title="Delete webhook"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

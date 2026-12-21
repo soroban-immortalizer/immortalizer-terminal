@@ -1,4 +1,4 @@
-import { Coins, Infinity as InfinityIcon, LogOut, Sparkles } from 'lucide-react';
+import { Coins, Infinity as InfinityIcon, LogOut, PlusCircle, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { buildEndowmentXdr, submitSignedTx } from '../api';
 import { ContractTtlSnapshot, ForeverEndowment, NetworkId, WatchedContract } from '../types';
@@ -28,6 +28,7 @@ interface EndowmentPanelProps {
     bountyPerBumpXlm: number;
     txHash?: string;
   }) => Promise<void>;
+  onTopUp: (id: string, amountXlm: number) => Promise<void>;
   onHarvest: (id: string) => Promise<void>;
   onWithdraw: (id: string) => Promise<void>;
   onRefresh: () => void;
@@ -43,6 +44,7 @@ export function EndowmentPanel({
   endowmentContractId,
   onSelectContractId,
   onCreateEndowment,
+  onTopUp,
   onHarvest,
   onWithdraw,
   onRefresh,
@@ -53,6 +55,9 @@ export function EndowmentPanel({
   const [bountyPerBumpXlm, setBountyPerBumpXlm] = useState(0.25);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [topUpTargetId, setTopUpTargetId] = useState<string | null>(null);
+  const [topUpAmountXlm, setTopUpAmountXlm] = useState(100);
+  const [topUpBusy, setTopUpBusy] = useState(false);
 
   useEffect(() => {
     if (!selectedContractId && contracts.length > 0) {
@@ -170,6 +175,39 @@ export function EndowmentPanel({
       onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Withdraw failed');
+    }
+  }
+
+  async function handleTopUpSubmit(end: ForeverEndowment) {
+    setError(null);
+    if (!Number.isFinite(topUpAmountXlm) || topUpAmountXlm <= 0) {
+      setError('Enter a positive top-up amount');
+      return;
+    }
+    setTopUpBusy(true);
+    try {
+      if (end.onChain && endowmentContractId) {
+        const built = await buildEndowmentXdr({
+          network,
+          action: 'top_up',
+          sourceAccount: walletAddress.trim(),
+          targetContractId: end.contractId,
+          amountStroops: String(Math.round(topUpAmountXlm * 10_000_000)),
+        });
+        if (!built.simulated) throw new Error(built.simulationError || 'Simulation failed');
+        const signed = await signWithFreighter(built.xdrBase64, network);
+        if ('error' in signed) throw new Error(signed.error);
+        const submitted = await submitSignedTx(network, signed.signedTxXdr);
+        if (submitted.status !== 'SUCCESS') throw new Error(submitted.message || submitted.status);
+        onRefresh();
+      } else {
+        await onTopUp(end.id, topUpAmountXlm);
+      }
+      setTopUpTargetId(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Top-up failed');
+    } finally {
+      setTopUpBusy(false);
     }
   }
 
@@ -333,19 +371,50 @@ export function EndowmentPanel({
                 Bumps: {end.totalBumps}
               </div>
               {end.active && (
-                <div className="flex items-center gap-2 pt-1">
-                  <button
-                    onClick={() => void handleOnChainHarvest(end)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 text-[11px]"
-                  >
-                    <Coins className="w-3 h-3" /> Harvest &amp; Bump TTL
-                  </button>
-                  <button
-                    onClick={() => void handleOnChainWithdraw(end)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]"
-                  >
-                    <LogOut className="w-3 h-3" /> Withdraw
-                  </button>
+                <div className="space-y-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => void handleOnChainHarvest(end)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 text-[11px]"
+                    >
+                      <Coins className="w-3 h-3" /> Harvest &amp; Bump TTL
+                    </button>
+                    <button
+                      onClick={() =>
+                        setTopUpTargetId((cur) => (cur === end.id ? null : end.id))
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-violet-500/20 hover:bg-violet-500/30 text-violet-300 border border-violet-500/30 text-[11px]"
+                    >
+                      <PlusCircle className="w-3 h-3" /> Top Up
+                    </button>
+                    <button
+                      onClick={() => void handleOnChainWithdraw(end)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]"
+                    >
+                      <LogOut className="w-3 h-3" /> Withdraw
+                    </button>
+                  </div>
+                  {topUpTargetId === end.id && (
+                    <div className="flex items-center gap-2 pt-1">
+                      <input
+                        type="number"
+                        min={1}
+                        step="1"
+                        value={topUpAmountXlm}
+                        onChange={(e) => setTopUpAmountXlm(Number(e.target.value))}
+                        className="w-28 px-2 py-1 rounded bg-slate-950 border border-slate-700 font-mono text-white text-[11px]"
+                      />
+                      <span className="text-[11px] text-slate-400">XLM</span>
+                      <button
+                        type="button"
+                        disabled={topUpBusy}
+                        onClick={() => void handleTopUpSubmit(end)}
+                        className="px-2.5 py-1 rounded bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white text-[11px] font-medium"
+                      >
+                        {topUpBusy ? 'Topping up...' : 'Confirm'}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

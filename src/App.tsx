@@ -7,6 +7,7 @@ import {
   harvestEndowment,
   removeWatchedContract,
   simulateExpiry,
+  topUpEndowment,
   withdrawEndowment,
 } from './api';
 import { AlertsAndDrillPanel } from './components/AlertsAndDrillPanel';
@@ -87,6 +88,8 @@ export default function App() {
         protocolVersion={data?.protocolVersion ?? 0}
         sseConnected={sseConnected}
         keeperEnabled={Boolean(health?.keeper?.[network]?.enabled)}
+        keeperInfo={health?.keeper?.[network]}
+        authEnabled={Boolean(health?.authEnabled)}
         walletAddress={walletAddress}
         onWalletChange={setWalletAddress}
         onConnectFreighter={() => void handleConnectFreighter()}
@@ -152,6 +155,10 @@ export default function App() {
             onSelectContractId={setSelectedEndowmentId}
             onCreateEndowment={async (payload) => {
               await createEndowment(payload);
+              await refresh(network);
+            }}
+            onTopUp={async (id, amountXlm) => {
+              await topUpEndowment(id, amountXlm);
               await refresh(network);
             }}
             onHarvest={async (id) => {

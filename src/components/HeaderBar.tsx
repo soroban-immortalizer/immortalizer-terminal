@@ -1,5 +1,7 @@
-import { Activity, Infinity as InfinityIcon, Radio, Wallet } from 'lucide-react';
-import { NetworkId } from '../types';
+import { Activity, Infinity as InfinityIcon, KeyRound, Radio, Wallet } from 'lucide-react';
+import { useState } from 'react';
+import { getStoredApiKey, setStoredApiKey } from '../api';
+import { NetworkId, RadarHealthResponse } from '../types';
 
 interface HeaderBarProps {
   network: NetworkId;
@@ -8,6 +10,8 @@ interface HeaderBarProps {
   protocolVersion: number;
   sseConnected: boolean;
   keeperEnabled?: boolean;
+  keeperInfo?: RadarHealthResponse['keeper'][NetworkId];
+  authEnabled?: boolean;
   walletAddress: string;
   onWalletChange: (addr: string) => void;
   onConnectFreighter: () => void;
@@ -20,10 +24,25 @@ export function HeaderBar({
   protocolVersion,
   sseConnected,
   keeperEnabled = false,
+  keeperInfo,
+  authEnabled = false,
   walletAddress,
   onWalletChange,
   onConnectFreighter,
 }: HeaderBarProps) {
+  const [showApiKeyInput, setShowApiKeyInput] = useState(false);
+  const [apiKeyDraft, setApiKeyDraft] = useState(() => getStoredApiKey());
+
+  const keeperTooltip = keeperInfo
+    ? [
+        `Enabled: ${keeperInfo.enabled ? 'Yes' : 'No'}`,
+        keeperInfo.publicKey ? `Key: ${keeperInfo.publicKey}` : null,
+        `Submitted: ${keeperInfo.totalSubmitted}`,
+        keeperInfo.lastError ? `Last error: ${keeperInfo.lastError}` : null,
+      ]
+        .filter(Boolean)
+        .join(' | ')
+    : undefined;
   return (
     <header className="border-b border-slate-800/90 bg-[#0d1220]/90 backdrop-blur sticky top-0 z-30">
       <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -64,6 +83,7 @@ export function HeaderBar({
             </span>
             <span className="text-slate-600">|</span>
             <span
+              title={keeperTooltip}
               className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
                 keeperEnabled
                   ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
@@ -113,6 +133,58 @@ export function HeaderBar({
               Freighter
             </button>
           </div>
+
+          {authEnabled && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowApiKeyInput((v) => !v)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs transition ${
+                  apiKeyDraft
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                    : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                }`}
+                title="Configure RADAR_API_KEY for mutating requests"
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                {apiKeyDraft ? 'API Key Set' : 'Set API Key'}
+              </button>
+              {showApiKeyInput && (
+                <div className="absolute right-0 mt-2 w-64 p-2.5 rounded-lg bg-slate-900 border border-slate-700 shadow-xl z-40 space-y-2">
+                  <input
+                    type="password"
+                    value={apiKeyDraft}
+                    onChange={(e) => setApiKeyDraft(e.target.value)}
+                    placeholder="RADAR_API_KEY"
+                    className="w-full px-2 py-1 rounded bg-slate-950 border border-slate-700 text-xs text-white font-mono"
+                  />
+                  <div className="flex justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setApiKeyDraft('');
+                        setStoredApiKey('');
+                        setShowApiKeyInput(false);
+                      }}
+                      className="px-2 py-1 rounded bg-slate-800 text-[11px] text-slate-300"
+                    >
+                      Clear
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStoredApiKey(apiKeyDraft);
+                        setShowApiKeyInput(false);
+                      }}
+                      className="px-2.5 py-1 rounded bg-violet-600 text-[11px] text-white font-medium"
+                    >
+                      Save
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </header>
