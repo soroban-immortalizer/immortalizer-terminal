@@ -128,6 +128,10 @@ export interface RadarHealthResponse {
       enabled: boolean;
       publicKey: string | null;
       endowmentContractId: string | null;
+      balanceXlm: number | null;
+      lowBalance: boolean;
+      lowBalanceThresholdXlm: number;
+      lastBalanceCheckAt: string | null;
       totalSubmitted: number;
       lastTxHash: string | null;
       lastError: string | null;
@@ -150,6 +154,19 @@ export interface RadarAlert {
   simulated: boolean;
 }
 
+export interface BountyActivity {
+  id: string;
+  network: NetworkId;
+  contractId: string;
+  contractLabel: string;
+  keeper: string;
+  mode: 'execute_bump' | 'extend_and_claim' | 'restore_and_claim';
+  bountyXlm: number;
+  txHash: string;
+  bountyTxHash?: string;
+  createdAt: string;
+}
+
 export interface RadarStateResponse {
   network: NetworkId;
   scanIntervalMs: number;
@@ -160,4 +177,5 @@ export interface RadarStateResponse {
   snapshots: Record<string, ContractTtlSnapshot>;
   endowments: ForeverEndowment[];
   alerts: RadarAlert[];
+  bountyActivities?: BountyActivity[];
 }

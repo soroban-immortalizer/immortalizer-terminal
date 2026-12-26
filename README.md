@@ -32,7 +32,7 @@ The terminal connects to `immortalizer-radar` over REST (`/api/*`, proxied via [
 ## Dashboard Modules
 
 ### 1. Header Bar ([`src/components/HeaderBar.tsx`](./src/components/HeaderBar.tsx))
-- **Live Telemetry:** Displays SSE connection status (`RADAR LIVE` / `SYNCING`), latest ledger sequence, protocol version, and **`KEEPER ON` / `MANUAL`** badge (reflecting whether `immortalizer-radar` has an active keeper keypair on the selected network).
+- **Live Telemetry:** Displays SSE connection status (`RADAR LIVE` / `SYNCING`), latest ledger sequence, protocol version, and **`KEEPER <XLM>` / `MANUAL`** badge (with live XLM balance and low-balance warning state from `immortalizer-radar`).
 - **Network Switcher:** Toggle between **Testnet** and **Mainnet** at any time.
 - **Wallet Control:** Paste any Stellar `G...` address or click **Freighter** to connect via `@stellar/freighter-api`.
 
@@ -52,11 +52,12 @@ The terminal connects to `immortalizer-radar` over REST (`/api/*`, proxied via [
 ### 4. Non-Custodial Forever Endowments ([`src/components/EndowmentPanel.tsx`](./src/components/EndowmentPanel.tsx))
 - **Mode Indicator:** Automatically detects whether `ENDOWMENT_CONTRACT_ID_<NETWORK>` is configured on the backend (**On-Chain: `C...`**) or running in **Local Simulation Mode** (a live Testnet instance is deployed at `CBGOIMG7CSLOZS2GGQDUKSHUJH7U6JG3KT4SSGNDTYAOTLHIE4VB5YG7`).
 - **Runway Calculator:** Computes `INFINITE ∞` (when projected annual yield $\ge$ estimated annual rent) vs finite runway in years.
-- **On-Chain & Simulated Lifecycle:** Attaches endowments (`create_endowment`), harvests yield (`harvest_yield`), and withdraws principal (`withdraw_principal`)—signing real Soroban transactions via Freighter when an endowment contract is configured, and tagging each card `ON-CHAIN` or `SIMULATED`.
+- **On-Chain & Simulated Lifecycle:** Attaches endowments (`create_endowment`), harvests yield (`harvest_yield`), executes permissionless **Bump & Claim** (`execute_bump`), and withdraws principal (`withdraw_principal`)—signing real Soroban transactions via Freighter when an endowment contract is configured, and tagging each card `ON-CHAIN` or `SIMULATED`.
 
 ### 5. State-Archival Drill Lab & Alert Webhooks ([`src/components/AlertsAndDrillPanel.tsx`](./src/components/AlertsAndDrillPanel.tsx))
 - **Archival Drill Lab:** Simulate TTL decay (`1.5 Days`) or forced archival on any watched contract on the active network (automatically resetting the selected target when switching networks).
 - **Archival & Resurrection Feed:** Real-time feed of `WARN`, `CRITICAL`, `ARCHIVED`, and `RESURRECTED` events.
+- **Keeper & Bounty Feed:** Live feed of autonomous keeper maintenance transactions, modes (`execute_bump`, `extend_and_claim`, `restore_and_claim`), and XLM bounties earned.
 - **Alert Webhooks:** Collapsible panel to register, filter by severity (`WARN`, `CRITICAL`, `ARCHIVED`, `RESURRECTED`), and delete HTTP/HTTPS alert webhooks via `/api/webhooks`.
 
 ---

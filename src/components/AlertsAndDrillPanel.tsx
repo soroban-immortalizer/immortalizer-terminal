@@ -1,11 +1,12 @@
-import { AlertTriangle, BellRing, ChevronDown, ChevronUp, Flame, FlaskConical, Plus, Send, Trash2 } from 'lucide-react';
+import { AlertTriangle, Award, BellRing, ChevronDown, ChevronUp, Flame, FlaskConical, Plus, Send, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createWebhook, deleteWebhook, fetchWebhooks, testWebhook } from '../api';
-import { RadarAlert, WatchedContract, WebhookConfig } from '../types';
+import { BountyActivity, RadarAlert, WatchedContract, WebhookConfig } from '../types';
 
 interface AlertsAndDrillPanelProps {
   contracts: WatchedContract[];
   alerts: RadarAlert[];
+  bountyActivities?: BountyActivity[];
   onSimulate: (watchedId: string, mode: 'critical' | 'archived') => Promise<void>;
 }
 
@@ -14,6 +15,7 @@ const ALL_SEVERITIES: WebhookConfig['events'] = ['WARN', 'CRITICAL', 'ARCHIVED',
 export function AlertsAndDrillPanel({
   contracts,
   alerts,
+  bountyActivities = [],
   onSimulate,
 }: AlertsAndDrillPanelProps) {
   const [targetId, setTargetId] = useState(contracts[0]?.id || '');
@@ -324,6 +326,47 @@ export function AlertsAndDrillPanel({
                 {al.daysRemaining}d ({al.ledgersRemaining.toLocaleString()} ledgers) ·{' '}
                 {new Date(al.createdAt).toLocaleTimeString()}
               </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="px-4 py-2.5 border-y border-slate-800/80 flex items-center justify-between">
+        <span className="text-xs font-semibold text-white flex items-center gap-1.5">
+          <Award className="w-3.5 h-3.5 text-emerald-400" />
+          Keeper &amp; Bounty Feed
+        </span>
+        <span className="text-[11px] font-mono text-slate-400">
+          {bountyActivities.length} bumps ·{' '}
+          {bountyActivities.reduce((s, b) => s + b.bountyXlm, 0).toFixed(2)} XLM
+        </span>
+      </div>
+
+      <div className="p-4 space-y-2 max-h-56 overflow-y-auto text-xs">
+        {bountyActivities.length === 0 ? (
+          <p className="text-slate-500 text-center py-4">
+            No keeper bounty payouts recorded yet on this network.
+          </p>
+        ) : (
+          bountyActivities.map((b) => (
+            <div
+              key={b.id}
+              className="p-2.5 rounded-lg border border-emerald-500/25 bg-emerald-500/5 flex items-center justify-between gap-2"
+            >
+              <div className="min-w-0">
+                <div className="font-semibold text-white truncate">
+                  {b.contractLabel}{' '}
+                  <span className="text-[10px] font-mono text-emerald-300">
+                    +{b.bountyXlm} XLM
+                  </span>
+                </div>
+                <div className="text-[10px] font-mono text-slate-400 truncate">
+                  Keeper {b.keeper.slice(0, 6)}…{b.keeper.slice(-4)} · {b.mode}
+                </div>
+              </div>
+              <span className="text-[10px] font-mono text-slate-500 shrink-0">
+                {new Date(b.createdAt).toLocaleTimeString()}
+              </span>
             </div>
           ))
         )}

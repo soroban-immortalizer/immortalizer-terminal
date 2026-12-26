@@ -37,6 +37,10 @@ export function HeaderBar({
     ? [
         `Enabled: ${keeperInfo.enabled ? 'Yes' : 'No'}`,
         keeperInfo.publicKey ? `Key: ${keeperInfo.publicKey}` : null,
+        keeperInfo.balanceXlm !== null ? `Balance: ${keeperInfo.balanceXlm} XLM` : null,
+        keeperInfo.lowBalance
+          ? `LOW BALANCE (< ${keeperInfo.lowBalanceThresholdXlm} XLM)`
+          : null,
         `Submitted: ${keeperInfo.totalSubmitted}`,
         keeperInfo.lastError ? `Last error: ${keeperInfo.lastError}` : null,
       ]
@@ -86,11 +90,17 @@ export function HeaderBar({
               title={keeperTooltip}
               className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
                 keeperEnabled
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                  ? keeperInfo?.lowBalance
+                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                    : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                   : 'bg-slate-800 text-slate-400 border border-slate-700'
               }`}
             >
-              {keeperEnabled ? 'KEEPER ON' : 'MANUAL'}
+              {keeperEnabled
+                ? keeperInfo?.balanceXlm !== null && keeperInfo?.balanceXlm !== undefined
+                  ? `KEEPER ${keeperInfo.lowBalance ? 'LOW ' : ''}${keeperInfo.balanceXlm.toFixed(1)} XLM`
+                  : 'KEEPER ON'
+                : 'MANUAL'}
             </span>
           </div>
 

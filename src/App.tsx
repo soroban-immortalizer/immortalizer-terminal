@@ -50,6 +50,7 @@ export default function App() {
     es.addEventListener('tick', () => void refresh(network));
     es.addEventListener('alert', () => void refresh(network));
     es.addEventListener('endowment_updated', () => void refresh(network));
+    es.addEventListener('bounty_activity', () => void refresh(network));
     es.onerror = () => setSseConnected(false);
 
     return () => {
@@ -175,6 +176,7 @@ export default function App() {
           <AlertsAndDrillPanel
             contracts={contracts}
             alerts={alerts}
+            bountyActivities={data?.bountyActivities ?? []}
             onSimulate={async (watchedId, mode) => {
               await simulateExpiry({ watchedId, mode });
               await refresh(network);
