@@ -1,4 +1,4 @@
-import { Coins, Infinity as InfinityIcon, LogOut, PlusCircle, Sparkles } from 'lucide-react';
+import { Coins, Infinity as InfinityIcon, LogOut, PlusCircle, Sparkles, Zap } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { buildEndowmentXdr, submitSignedTx } from '../api';
 import { ContractTtlSnapshot, ForeverEndowment, NetworkId, WatchedContract } from '../types';
@@ -150,6 +150,27 @@ export function EndowmentPanel({
       onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Harvest failed');
+    }
+  }
+
+  async function handleExecuteBump(end: ForeverEndowment) {
+    setError(null);
+    if (!end.onChain || !endowmentContractId) return;
+    try {
+      const built = await buildEndowmentXdr({
+        network,
+        action: 'execute_bump',
+        sourceAccount: walletAddress.trim(),
+        targetContractId: end.contractId,
+      });
+      if (!built.simulated) throw new Error(built.simulationError || 'Simulation failed');
+      const signed = await signWithFreighter(built.xdrBase64, network);
+      if ('error' in signed) throw new Error(signed.error);
+      const submitted = await submitSignedTx(network, signed.signedTxXdr);
+      if (submitted.status !== 'SUCCESS') throw new Error(submitted.message || submitted.status);
+      onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Bump & Claim failed');
     }
   }
 
@@ -379,6 +400,15 @@ export function EndowmentPanel({
                     >
                       <Coins className="w-3 h-3" /> Harvest &amp; Bump TTL
                     </button>
+                    {end.onChain && endowmentContractId && (
+                      <button
+                        onClick={() => void handleExecuteBump(end)}
+                        title="Permissionless on-chain TTL extension + bounty claim"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 text-[11px]"
+                      >
+                        <Zap className="w-3 h-3" /> Bump &amp; Claim
+                      </button>
+                    )}
                     <button
                       onClick={() =>
                         setTopUpTargetId((cur) => (cur === end.id ? null : end.id))

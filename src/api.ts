@@ -103,6 +103,7 @@ export function buildEndowmentXdr(body: {
     | 'harvest_from_vault'
     | 'withdraw'
     | 'claim_bounty'
+    | 'execute_bump'
     | 'update_config';
   sourceAccount: string;
   targetContractId: string;
